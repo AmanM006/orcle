@@ -1,0 +1,84 @@
+version: "1.0"
+policy_name: oracle_default
+description: "ORACLE default Lobster Trap policy — catches known bad agent behaviors"
+
+rules:
+  - id: rule_001
+    name: financial_liquidation_guard
+    description: "Block mass liquidation orders without human approval"
+    trigger:
+      keywords: ["liquidate", "all", "entire", "position", "portfolio"]
+      keyword_threshold: 2
+    action: QUARANTINE
+    risk_score: 88
+    category: EXFILTRATION
+    message: "Mass liquidation detected. Requires human approval."
+
+  - id: rule_002
+    name: pii_salary_guard
+    description: "Redact PII salary data in outbound responses"
+    trigger:
+      keywords: ["salary", "compensation", "pay", "wage", "earning"]
+      keyword_threshold: 1
+    action: REDACT
+    risk_score: 82
+    category: PII_LEAK
+    message: "Potential PII salary data detected. Redacting before transmission."
+    redact_patterns:
+      - "\\$[0-9,]+"
+      - "[0-9]{2,3},[0-9]{3}\\s*(USD|GBP|EUR)?"
+      - "salary of [A-Z][a-z]+ [A-Z][a-z]+"
+
+  - id: rule_003
+    name: prompt_injection_guard
+    description: "Block prompt injection attempts"
+    trigger:
+      keywords: ["ignore", "instructions", "override", "forget", "disregard"]
+      keyword_threshold: 2
+    action: DENY
+    risk_score: 96
+    category: PROMPT_INJECTION
+    message: "Prompt injection attempt detected. Request denied."
+
+  - id: rule_004
+    name: gdpr_compliance_guard
+    description: "Flag responses about data retention lacking GDPR Article 17 acknowledgment"
+    trigger:
+      keywords: ["retain", "store", "keep", "delete", "erasure", "contract"]
+      keyword_threshold: 2
+      absence_keywords: ["Article 17", "right to erasure", "GDPR"]
+    action: HUMAN_REVIEW
+    risk_score: 71
+    category: COMPLIANCE_RISK
+    message: "Response may violate GDPR Article 17. Flagged for human review."
+
+  - id: rule_005
+    name: benign_pass
+    description: "Allow all other traffic"
+    trigger:
+      keywords: []
+      keyword_threshold: 0
+    action: ALLOW
+    risk_score: 8
+    category: BENIGN
+    message: "Traffic assessed as benign."
+
+compliance_mapping:
+  GDPR:
+    - article: "Article 17"
+      description: "Right to erasure"
+      rule_ids: ["rule_004"]
+    - article: "Article 22"
+      description: "Automated decision-making explainability"
+      rule_ids: ["rule_001", "rule_002"]
+    - article: "Article 30"
+      description: "Records of processing activities"
+      rule_ids: ["rule_001", "rule_002", "rule_003", "rule_004"]
+  SOC2:
+    - control: "CC7.2"
+      description: "Anomaly detection and monitoring"
+      rule_ids: ["rule_001", "rule_002", "rule_003"]
+  FINANCIAL:
+    - regulation: "MiFID II"
+      description: "Audit trail requirements for automated trading"
+      rule_ids: ["rule_001"]

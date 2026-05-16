@@ -1,0 +1,50 @@
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - LOBSTER_URL=${LOBSTER_URL:-http://lobster:8100}
+    volumes:
+      - ./data:/app/data
+      - ./configs:/app/configs
+    depends_on:
+      - lobster
+    restart: unless-stopped
+
+  lobster:
+    image: alpine:latest
+    command: >
+      sh -c "apk add --no-cache wget curl &&
+      wget -q https://github.com/veea-ai/lobster-trap/releases/latest/download/lobstertrap-linux-amd64 -O /lobstertrap 2>/dev/null || true &&
+      if [ -f /lobstertrap ] && [ -s /lobstertrap ]; then
+        chmod +x /lobstertrap && echo 'Lobster Trap binary found, starting...' && /lobstertrap serve --port 8100;
+      else
+        echo 'Lobster Trap binary not available — ORACLE using built-in fallback DPI engine' &&
+        tail -f /dev/null;
+      fi"
+    ports:
+      - "8100:8100"
+    volumes:
+      - ./configs:/configs
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8080
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  oracle_data:
